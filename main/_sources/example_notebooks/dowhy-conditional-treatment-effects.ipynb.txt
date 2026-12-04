@@ -35,6 +35,7 @@
     "import logging\n",
     "\n",
     "import dowhy\n",
+    "dowhy.enable_notebook_rendering()\n",
     "from dowhy import CausalModel\n",
     "import dowhy.datasets\n",
     "\n",
@@ -284,7 +285,7 @@
    "outputs": [],
    "source": [
     "data_binary = dowhy.datasets.linear_dataset(BETA, num_common_causes=4, num_samples=10000,\n",
-    "                                    num_instruments=2, num_effect_modifiers=2,\n",
+    "                                    num_instruments=1, num_effect_modifiers=2,\n",
     "                                    treatment_is_binary=True, outcome_is_binary=True)\n",
     "# convert boolean values to {0,1} numeric\n",
     "data_binary['df'].v0 = data_binary['df'].v0.astype(int)\n",
@@ -313,7 +314,7 @@
     "from sklearn.linear_model import LogisticRegressionCV\n",
     "#todo needs binary y\n",
     "drlearner_estimate = model_binary.estimate_effect(identified_estimand_binary, \n",
-    "                                method_name=\"backdoor.econml.drlearner.LinearDRLearner\",\n",
+    "                                method_name=\"backdoor.econml.dr.LinearDRLearner\",\n",
     "                                confidence_intervals=False,\n",
     "                                method_params={\"init_params\":{\n",
     "                                                    'model_propensity': LogisticRegressionCV(cv=3, solver='lbfgs', multi_class='auto')\n",
@@ -334,40 +335,21 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {},
+   "metadata": {
+    "scrolled": true
+   },
    "outputs": [],
    "source": [
-    "import keras\n",
-    "from econml.deepiv import DeepIVEstimator\n",
-    "dims_zx = len(model.get_instruments())+len(model.get_effect_modifiers())\n",
-    "dims_tx = len(model._treatment)+len(model.get_effect_modifiers())\n",
-    "treatment_model = keras.Sequential([keras.layers.Dense(128, activation='relu', input_shape=(dims_zx,)), # sum of dims of Z and X \n",
-    "                                    keras.layers.Dropout(0.17),\n",
-    "                                    keras.layers.Dense(64, activation='relu'),\n",
-    "                                    keras.layers.Dropout(0.17),\n",
-    "                                    keras.layers.Dense(32, activation='relu'),\n",
-    "                                    keras.layers.Dropout(0.17)])                \n",
-    "response_model = keras.Sequential([keras.layers.Dense(128, activation='relu', input_shape=(dims_tx,)), # sum of dims of T and X\n",
-    "                                    keras.layers.Dropout(0.17), \n",
-    "                                    keras.layers.Dense(64, activation='relu'),\n",
-    "                                    keras.layers.Dropout(0.17),\n",
-    "                                    keras.layers.Dense(32, activation='relu'),\n",
-    "                                    keras.layers.Dropout(0.17),\n",
-    "                                    keras.layers.Dense(1)])\n",
-    "\n",
-    "deepiv_estimate = model.estimate_effect(identified_estimand, \n",
-    "                                        method_name=\"iv.econml.deepiv.DeepIV\",\n",
+    "dmliv_estimate = model.estimate_effect(identified_estimand, \n",
+    "                                        method_name=\"iv.econml.iv.dml.DMLIV\",\n",
     "                                        target_units = lambda df: df[\"X0\"]>-1, \n",
     "                                        confidence_intervals=False,\n",
-    "                                method_params={\"init_params\":{'n_components': 10, # Number of gaussians in the mixture density networks\n",
-    "                                                              'm': lambda z, x: treatment_model(keras.layers.concatenate([z, x])), # Treatment model,\n",
-    "                                                              \"h\": lambda t, x: response_model(keras.layers.concatenate([t, x])), # Response model\n",
-    "                                                              'n_samples': 1, # Number of samples used to estimate the response\n",
-    "                                                              'first_stage_options': {'epochs':25},\n",
-    "                                                              'second_stage_options': {'epochs':25}\n",
+    "                                method_params={\"init_params\":{\n",
+    "                                                              'discrete_treatment':False,\n",
+    "                                                              'discrete_instrument':False\n",
     "                                                             },\n",
     "                                               \"fit_params\":{}})\n",
-    "print(deepiv_estimate)"
+    "print(dmliv_estimate)"
    ]
   },
   {
@@ -551,7 +533,7 @@
    "name": "python",
    "nbconvert_exporter": "python",
    "pygments_lexer": "ipython3",
-   "version": "3.8.12"
+   "version": "3.8.10"
   },
   "toc": {
    "base_numbering": 1,
@@ -565,6 +547,11 @@
    "toc_position": {},
    "toc_section_display": true,
    "toc_window_display": false
+  },
+  "vscode": {
+   "interpreter": {
+    "hash": "dcb481ad5d98e2afacd650b2c07afac80a299b7b701b553e333fc82865502500"
+   }
   }
  },
  "nbformat": 4,

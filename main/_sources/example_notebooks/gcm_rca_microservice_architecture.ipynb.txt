@@ -4,7 +4,7 @@
    "cell_type": "markdown",
    "metadata": {},
    "source": [
-    "# Root cause analysis (RCA) of latencies in a microservice architecture\n",
+    "# Finding the Root Cause of Elevated Latencies in a Microservice Architecture\n",
     "\n",
     "In this case study, we identify the root causes of \"unexpected\" observed latencies in cloud services that empower an\n",
     "online shop. We focus on the process of placing an order, which involves different services to make sure that\n",
@@ -13,13 +13,10 @@
    ]
   },
   {
-   "cell_type": "code",
-   "execution_count": null,
+   "cell_type": "markdown",
    "metadata": {},
-   "outputs": [],
    "source": [
-    "from IPython.display import Image\n",
-    "Image('microservice-architecture-dependencies.png', width=500) "
+    "<img src=\"./microservice-architecture-dependencies.png\" width=\"800\"/>"
    ]
   },
   {
@@ -39,11 +36,7 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "import pandas as pd\n",
@@ -54,11 +47,7 @@
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "Let us also take a look at the pair-wise scatter plots and histograms of the variables."
    ]
@@ -66,11 +55,7 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "axes = pd.plotting.scatter_matrix(normal_data, figsize=(10, 10), c='#ff0d57', alpha=0.2, hist_kwds={'color':['#1E88E5']});\n",
@@ -82,24 +67,16 @@
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "In the matrix above, the plots on the diagonal line are histograms of variables, whereas those outside of the diagonal are scatter plots of pair of variables. The histograms of services without a dependency, namely `Customer DB`, `Product DB`, `Order DB` and `Shipping Cost Service`, have shapes similar to one half of a Gaussian distribution. The scatter plots of various pairs of variables (e.g., `API` and `www`, `www` and `Website`, `Order Service` and `Order DB`) show linear relations. We shall use this information shortly to assign generative causal models to nodes in the causal graph."
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
-    "## Setting up the causal graph\n",
+    "## Setting up the causal model\n",
     "\n",
     "If we look at the `Website` node, it becomes apparent that the latency we experience there depends on the latencies of\n",
     "all downstream nodes. In particular, if one of the downstream nodes takes a long time, `Website` will also take a\n",
@@ -110,15 +87,16 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
+    "import dowhy\n",
+    "dowhy.enable_notebook_rendering()\n",
+    "\n",
     "import networkx as nx\n",
     "from dowhy import gcm\n",
+    "from dowhy.utils import plot, bar_plot\n",
+    "gcm.util.general.set_random_seed(0)\n",
     "\n",
     "causal_graph = nx.DiGraph([('www', 'Website'),\n",
     "                           ('Auth Service', 'www'),\n",
@@ -141,29 +119,19 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "gcm.util.plot(causal_graph, figure_size=[13, 13])"
+    "plot(causal_graph, figure_size=[13, 13])"
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
-    "<div class=\"alert alert-block alert-info\">\n",
-    "Here, we are interested in the causal relationships between latencies of services rather than the order of calling the services.\n",
-    "</div>"
+    "> Here, we are interested in the causal relationships between latencies of services rather than the order of calling the services."
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "We will use the information from the pair-wise scatter plots and histograms to manually assign causal models. In particular, we assign half-Normal distributions to the root nodes (i.e., `Customer DB`, `Product DB`, `Order DB` and `Shipping Cost Service`). For non-root nodes, we assign linear additive noise models (which scatter plots of many parent-child pairs indicate) with empirical distribution of noise terms."
    ]
@@ -189,11 +157,41 @@
    "cell_type": "markdown",
    "metadata": {},
    "source": [
-    "<div class=\"alert alert-block alert-info\">\n",
-    "Alternatively, we can also automate this **if** we don't have prior knowledge or are not familiar with the statistical implications:\n",
-    "    \n",
-    "> gcm.auto.assign_causal_mechanisms(causal_model, normal_data)\n",
-    "</div>"
+    "> Alternatively, we can also automate this **if** we don't have prior knowledge or are not familiar with the statistical implications:\n",
+    "```\n",
+    "gcm.auto.assign_causal_mechanisms(causal_model, normal_data)\n",
+    "```"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Before we contiue with the first scenario, let's first evaluate our causal model:"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "gcm.fit(causal_model, normal_data)\n",
+    "print(gcm.evaluate_causal_model(causal_model, normal_data))"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "This confirms the goodness of our causal model. However, we also see that for two nodes ('Product Service' and 'Caching Service'), the additive noise model assumption is violated. This also aligns with the data generation process, where these two nodes follow non-additive noise models. As we see in the following, most of the algorithms are still fairly robust against such violations or poor performance of the causal mechanism."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "> For more detailed insights, set compare_mechanism_baselines to True. However, this will take significantly longer."
    ]
   },
   {
@@ -215,9 +213,6 @@
     "collapsed": false,
     "jupyter": {
      "outputs_hidden": false
-    },
-    "pycharm": {
-     "name": "#%%\n"
     }
    },
    "outputs": [],
@@ -240,9 +235,6 @@
     "collapsed": false,
     "jupyter": {
      "outputs_hidden": false
-    },
-    "pycharm": {
-     "name": "#%%\n"
     }
    },
    "outputs": [],
@@ -273,9 +265,6 @@
     "collapsed": false,
     "jupyter": {
      "outputs_hidden": false
-    },
-    "pycharm": {
-     "name": "#%%\n"
     }
    },
    "outputs": [],
@@ -283,26 +272,26 @@
     "gcm.config.disable_progress_bars() # to disable print statements when computing Shapley values\n",
     "\n",
     "median_attribs, uncertainty_attribs = gcm.confidence_intervals(\n",
-    "    gcm.bootstrap_training_and_sampling(gcm.attribute_anomalies,\n",
-    "                                        causal_model,\n",
-    "                                        normal_data,\n",
-    "                                        target_node='Website',\n",
-    "                                        anomaly_samples=outlier_data),\n",
+    "    gcm.fit_and_compute(gcm.attribute_anomalies,\n",
+    "                        causal_model,\n",
+    "                        normal_data,\n",
+    "                        target_node='Website',\n",
+    "                        anomaly_samples=outlier_data),\n",
     "    num_bootstrap_resamples=10)"
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
-    "<div class=\"alert alert-block alert-info\">\n",
-    "By default, a quantile-based anomaly score is used that estimates the negative log-probability of a sample being\n",
-    "normal. This is, the higher the probabilty of an outlier, the larger the score. The library offers different kinds of outlier scoring functions, such as the <a href=\"https://en.wikipedia.org/wiki/Standard_score\">z-score</a>, where the mean is the expected value based on the causal model.</div>\n",
-    "\n",
+    "> By default, a quantile-based anomaly score is used that estimates the negative log-probability of a sample being\n",
+    "normal. This is, the higher the probabilty of an outlier, the larger the score. The library offers different kinds of outlier scoring functions, such as the <a href=\"https://en.wikipedia.org/wiki/Standard_score\">z-score</a>, where the mean is the expected value based on the causal model."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
     "Let us visualize the attributions along with their uncertainty in a bar plot."
    ]
   },
@@ -313,46 +302,23 @@
     "collapsed": false,
     "jupyter": {
      "outputs_hidden": false
-    },
-    "pycharm": {
-     "name": "#%%\n"
     }
    },
    "outputs": [],
    "source": [
-    "import numpy as np\n",
-    "import matplotlib.pyplot as plt\n",
-    "\n",
-    "def bar_plot_with_uncertainty(median_attribs, uncertainty_attribs, ylabel='Attribution Score', figsize=(8, 3), bwidth=0.8, xticks=None, xticks_rotation=90):\n",
-    "    fig, ax = plt.subplots(figsize=figsize)\n",
-    "    yerr_plus = [uncertainty_attribs[node][1] - median_attribs[node] for node in median_attribs.keys()]\n",
-    "    yerr_minus = [median_attribs[node] - uncertainty_attribs[node][0] for node in median_attribs.keys()]\n",
-    "    plt.bar(median_attribs.keys(), median_attribs.values(), yerr=np.array([yerr_minus, yerr_plus]), ecolor='#1E88E5', color='#ff0d57', width=bwidth)\n",
-    "    plt.xticks(rotation=xticks_rotation)\n",
-    "    plt.ylabel(ylabel)\n",
-    "    ax.spines['right'].set_visible(False)\n",
-    "    ax.spines['top'].set_visible(False)\n",
-    "    if xticks:\n",
-    "        plt.xticks(list(median_attribs.keys()), xticks)\n",
-    "    plt.show()\n",
-    "\n",
-    "bar_plot_with_uncertainty(median_attribs, uncertainty_attribs)"
+    "bar_plot(median_attribs, uncertainty_attribs, 'Attribution Score')"
    ]
   },
   {
    "cell_type": "markdown",
    "metadata": {},
    "source": [
-    "The attributions indicate that `Caching Service` is the main driver of high latency in `Website` which is expected as we perturb the causal mechanism of `Caching Service` to generate an outlier latency in `Website` (see Appendix below). Attributions to `Customer DB` and `Product Service` can be explained by misspecification of causal models. First, some of the parent-child relationships in the causal graph are non-linear (by looking at the scatter matrix). Second, the parent child-relationship between `Caching Service` and `Product DB` seems to indicate two mechanisms. This could be due to an unobserved binary variable (e.g., Cache hit/miss) that has a multiplicative effect on `Caching Service`. An additive noise cannot capture the multiplicative effect of this unobserved variable."
+    "The attributions indicate that `Caching Service` is the main driver of high latency in `Website` which is expected as we perturb the causal mechanism of `Caching Service` to generate an outlier latency in `Website` (see Appendix below). Interestingly, `Customer DB` has a negative contribution, indicating that it was particularly fast, decreasing the outlier in the `Website`. Note that some of the attributions are also due to model misspecifications. For instance, the parent child-relationship between `Caching Service` and `Product DB` seems to indicate two mechanisms. This could be due to an unobserved binary variable (e.g., Cache hit/miss) that has a multiplicative effect on `Caching Service`. An additive noise cannot capture the multiplicative effect of this unobserved variable."
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "## Scenario 2: Observing permanent degradation of latencies\n",
     "\n",
@@ -364,11 +330,7 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "outlier_data = pd.read_csv(\"rca_microservice_architecture_anomaly_1000.csv\")\n",
@@ -377,11 +339,7 @@
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "We are interested in the increased latency of `Website` on average for 1000 requests which the customers directly experienced."
    ]
@@ -389,11 +347,7 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "outlier_data['Website'].mean() - normal_data['Website'].mean()"
@@ -401,22 +355,14 @@
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "The _Website_ is slower on average (by almost 2 seconds) than usual. Why?"
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "### Attributing permanent degradation of latencies at a target service to other services\n",
     "\n",
@@ -426,13 +372,11 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
+    "import numpy as np\n",
+    "\n",
     "median_attribs, uncertainty_attribs = gcm.confidence_intervals(\n",
     "    lambda : gcm.distribution_change(causal_model,\n",
     "                                     normal_data.sample(frac=0.6),\n",
@@ -441,7 +385,7 @@
     "                                     difference_estimation_func=lambda x, y: np.mean(y) - np.mean(x)),\n",
     "    num_bootstrap_resamples = 10)\n",
     "\n",
-    "bar_plot_with_uncertainty(median_attribs, uncertainty_attribs)"
+    "bar_plot(median_attribs, uncertainty_attribs, 'Attribution Score')"
    ]
   },
   {
@@ -453,11 +397,7 @@
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "## Scenario 3: Simulating the intervention of shifting resources\n",
     "\n",
@@ -471,22 +411,18 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "median_mean_latencies, uncertainty_mean_latencies = gcm.confidence_intervals(\n",
-    "    lambda : gcm.bootstrap_training_and_sampling(gcm.interventional_samples,\n",
-    "                                                 causal_model,\n",
-    "                                                 outlier_data,\n",
-    "                                                 interventions = {\n",
-    "                                                    \"Caching Service\": lambda x: x-1,\n",
-    "                                                    \"Shipping Cost Service\": lambda x: x+2\n",
-    "                                                 },\n",
-    "                                                 observed_data=outlier_data)().mean().to_dict(),\n",
+    "    lambda : gcm.fit_and_compute(gcm.interventional_samples,\n",
+    "                                 causal_model,\n",
+    "                                 outlier_data,\n",
+    "                                 interventions = {\n",
+    "                                    \"Caching Service\": lambda x: x-1,\n",
+    "                                    \"Shipping Cost Service\": lambda x: x+2\n",
+    "                                 },\n",
+    "                                 observed_data=outlier_data)().mean().to_dict(),\n",
     "    num_bootstrap_resamples=10)"
    ]
   },
@@ -504,13 +440,13 @@
    "outputs": [],
    "source": [
     "avg_website_latency_before = outlier_data.mean().to_dict()['Website']\n",
-    "bar_plot_with_uncertainty(dict(before=avg_website_latency_before, after=median_mean_latencies['Website']),\n",
-    "                          dict(before=np.array([avg_website_latency_before, avg_website_latency_before]), after=uncertainty_mean_latencies['Website']),\n",
-    "                          ylabel='Avg. Website Latency',\n",
-    "                          figsize=(3, 2),\n",
-    "                          bwidth=0.4,\n",
-    "                          xticks=['Before', 'After'],\n",
-    "                          xticks_rotation=45)"
+    "bar_plot(dict(before=avg_website_latency_before, after=median_mean_latencies['Website']),\n",
+    "                  dict(before=np.array([avg_website_latency_before, avg_website_latency_before]), after=uncertainty_mean_latencies['Website']),\n",
+    "                  ylabel='Avg. Website Latency',\n",
+    "                  figure_size=(3, 2),\n",
+    "                  bar_width=0.4,\n",
+    "                  xticks=['Before', 'After'],\n",
+    "                  xticks_rotation=45)"
    ]
   },
   {
@@ -532,11 +468,7 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "from scipy.stats import truncexpon, halfnorm\n",
@@ -598,22 +530,21 @@
    "metadata": {},
    "source": [
     "This simulates the latency relationships under the assumption of having synchronized services and that there are no\n",
-    "hidden aspects that impact two nodes at the same time. Furthermore, we assume that the Caching Service has to call through to the Product DB only in 50% of the cases (i.e., we have a 50% cache miss rate). Also, we assume that the Product Service can make calls in parallel to its downstream services Shipping Cost Service, Caching Service, and Customer DB and join the threads when all three service have returned.\n",
-    "\n",
-    "<div class=\"alert alert-block alert-info\">\n",
-    "We use <a href=\"https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.truncexpon.html\">truncated exponential</a> and\n",
-    "<a href=\"https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.halfnorm.html\">half-normal</a> distributions,\n",
-    "since their shapes are similar to distributions observed in real services.\n",
-    "</div>"
+    "hidden aspects that impact two nodes at the same time. Furthermore, we assume that the Caching Service has to call through to the Product DB only in 50% of the cases (i.e., we have a 50% cache miss rate). Also, we assume that the Product Service can make calls in parallel to its downstream services Shipping Cost Service, Caching Service, and Customer DB and join the threads when all three service have returned."
    ]
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
+   "source": [
+    "> We use <a href=\"https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.truncexpon.html\">truncated exponential</a> and\n",
+    "<a href=\"https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.halfnorm.html\">half-normal</a> distributions,\n",
+    "since their shapes are similar to distributions observed in real services."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
    "source": [
     "The anomalous data is generated in the following way:"
    ]
@@ -621,11 +552,7 @@
   {
    "cell_type": "code",
    "execution_count": null,
-   "metadata": {
-    "pycharm": {
-     "name": "#%%\n"
-    }
-   },
+   "metadata": {},
    "outputs": [],
    "source": [
     "def unobserved_intrinsic_latencies_anomalous(num_samples):\n",
@@ -648,11 +575,7 @@
   },
   {
    "cell_type": "markdown",
-   "metadata": {
-    "pycharm": {
-     "name": "#%% md\n"
-    }
-   },
+   "metadata": {},
    "source": [
     "Here, we significantly increased the average time of the *Caching Service* by two seconds, which coincides with our\n",
     "results from the RCA. Note that a high latency in *Caching Service* would lead to a constantly higher latency in upstream\n",
@@ -677,7 +600,7 @@
    "name": "python",
    "nbconvert_exporter": "python",
    "pygments_lexer": "ipython3",
-   "version": "3.9.12"
+   "version": "3.9.18"
   }
  },
  "nbformat": 4,
